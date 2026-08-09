@@ -1,0 +1,8 @@
+scheduler,suite,benchmark,trial,temp_min,temp_max,temp_avg
+EEVDF,npb,bt,10,64.0,96.0,89.70253164556962
+scx_bpfland,npb,bt,10,69.0,95.0,91.82119205298014
+scx_rlfifo,npb,bt,10,69.0,96.0,92.09333333333333
+scx_flow,npb,bt,10,70.0,96.0,92.19463087248322
+scx_lavd,npb,bt,10,70.0,96.0,92.27702702702703
+scx_rusty,npb,bt,10,69.0,96.0,92.01333333333334
+scx_simple,npb,bt,10,69.0,96.0,91.74666666666667

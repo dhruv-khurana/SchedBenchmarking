@@ -1,0 +1,24 @@
+# A tight 2s scrape interval is what gives the dashboard its "task manager" feel.
+global:
+  scrape_interval: 2s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # Host metrics. node_exporter runs in host-network mode, so it lives on the
+  # host's IP. "localhost" here would mean the Prometheus container itself.
+  - job_name: 'node'
+    static_configs:
+      - targets: ['169.233.140.44:9100']
+
+  # Per-process metrics. process_exporter is on the normal compose network,
+  # so Prometheus reaches it by its service name via Docker's internal DNS.
+  - job_name: 'process'
+    static_configs:
+      - targets: ['process_exporter:9256']
+
+  # Grid carbon intensity. The exporter caches API responses for ~5 min, so a
+  # 30s scrape just re-reads the cache — no extra load on the API.
+  - job_name: 'carbon'
+    scrape_interval: 30s
+    static_configs:
+      - targets: ['carbon_exporter:9877']

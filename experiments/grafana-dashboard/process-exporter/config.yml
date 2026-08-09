@@ -1,0 +1,6 @@
+# Track every process on the host, grouped by its command name ({{.Comm}}).
+# This is what gives us a per-process list like Task Manager's Processes tab.
+process_names:
+  - name: "{{.Comm}}"
+    cmdline:
+      - '.+'

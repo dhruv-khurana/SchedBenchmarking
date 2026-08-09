@@ -1,0 +1,92 @@
+# Standalone "VM task manager" stack: node_exporter + process-exporter +
+# Prometheus + Grafana. Bring it all up with:  docker compose up -d
+# Tear it down with:     docker compose down   (add -v to also wipe stored data)
+
+services:
+  # Host-wide metrics (CPU, memory, disk, network) read from the host's
+  # /proc and /sys. Host networking is what lets it report the REAL machine.
+  node_exporter:
+    image: prom/node-exporter:latest
+    container_name: node_exporter
+    restart: unless-stopped
+    network_mode: host          # publishes on the host's own 0.0.0.0:9100
+    pid: host
+    # RAPL power counters (/sys/class/powercap/*/energy_uj) are root-readable
+    # only on kernels >= 5.10 (PLATYPUS mitigation). The image defaults to the
+    # 'nobody' user, which would leave the power-draw panel empty.
+    user: root
+    command:
+      - '--path.rootfs=/host'
+      # the container's own /sys has dangling powercap symlinks, so the rapl
+      # and hwmon collectors must read sysfs through the /host bind mount
+      - '--path.sysfs=/host/sys'
+    volumes:
+      - '/:/host:ro,rslave'
+
+  # Per-process metrics (CPU, memory, IO per process) -> the Processes tab.
+  # It only needs to read the host's /proc, not host networking, so it lives
+  # on the normal compose network and Prometheus reaches it by name.
+  process_exporter:
+    image: ncabatoff/process-exporter:latest
+    container_name: process_exporter
+    restart: unless-stopped
+    privileged: true            # needed to read other processes' cmdlines
+    volumes:
+      - /proc:/host/proc:ro
+      - ./process-exporter/config.yml:/config/config.yml:ro
+    command:
+      - '--procfs=/host/proc'
+      - '--config.path=/config/config.yml'
+    ports:
+      - "9256:9256"
+
+  # Grid carbon intensity from the Electricity Maps API -> the carbon panels.
+  # Needs a free personal API token in .env (see .env.example). Polls at most
+  # every POLL_INTERVAL_SECONDS regardless of Prometheus scrape rate, so the
+  # free tier's rate limit is respected.
+  carbon_exporter:
+    image: python:3.12-alpine
+    container_name: carbon_exporter
+    restart: unless-stopped
+    volumes:
+      - ./carbon-exporter/exporter.py:/exporter.py:ro
+    environment:
+      - ELECTRICITY_MAPS_TOKEN=${ELECTRICITY_MAPS_TOKEN}
+      - ELECTRICITY_MAPS_ZONE=${ELECTRICITY_MAPS_ZONE:-US-CAL-CISO}
+      - POLL_INTERVAL_SECONDS=300
+    command: ["python", "/exporter.py"]
+    ports:
+      - "9877:9877"   # optional, handy for curl-debugging from the host
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.retention.time=7d'
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    depends_on:
+      - prometheus
+
+volumes:
+  prometheus_data:
+  grafana_data:
